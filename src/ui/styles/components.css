@@ -1,0 +1,349 @@
+/* ===================================================
+   InsightLens Pro – Component Styles
+   Badge, Hero, HUD, Subtitles, Drawer, Controls
+   =================================================== */
+
+/* ---- Badge ---- */
+.badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 100px; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+.badge--live { background: rgba(0,255,136,0.08); color: var(--color-safe); border: 1px solid rgba(0,255,136,0.25); margin-bottom: 28px; }
+.badge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-safe); box-shadow: 0 0 8px var(--color-safe); animation: pulse-dot 1.8s infinite; }
+@keyframes pulse-dot { 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+
+/* ---- Hero ---- */
+.hero-title {
+    font-size: clamp(36px, 7vw, 52px);
+    font-weight: 900; letter-spacing: -1px;
+    line-height: 1.1; margin-bottom: 16px;
+    background: linear-gradient(135deg, #ffffff 0%, #a5b4fc 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+.hero-subtitle { font-size: 16px; line-height: 1.65; color: var(--text-2); max-width: 440px; margin-bottom: 32px; }
+
+.feature-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 40px; }
+.feature-badge {
+    padding: 7px 16px; border-radius: 100px;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.5px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border-glass);
+    color: var(--text-2);
+}
+
+/* ---- Launch Button ---- */
+.btn-launch {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 18px 36px; border: none; border-radius: 100px;
+    font-family: var(--font); font-size: 15px; font-weight: 700; letter-spacing: 0.8px;
+    color: #000; background: var(--color-safe);
+    cursor: pointer;
+    box-shadow: 0 0 30px rgba(0,255,136,0.25);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.btn-launch:hover  { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 50px rgba(0,255,136,0.4); }
+.btn-launch:active { transform: scale(0.97); }
+.btn-launch:disabled { opacity: 0.5; cursor: wait; }
+.btn-icon { width: 22px; height: 22px; }
+
+.hero-footnote { margin-top: 24px; font-size: 12px; color: var(--text-3); max-width: 380px; line-height: 1.5; }
+
+/* ---- Top HUD Pill ---- */
+.hud-pill {
+    position: absolute; z-index: 50;
+    top: max(env(safe-area-inset-top, 16px), 16px);
+    left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 22px; border-radius: 100px;
+}
+.hud-cell  { display: flex; align-items: center; gap: 7px; }
+.hud-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-2); }
+.hud-value { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-1); }
+.hud-sep   { width: 1px; height: 18px; background: var(--border-glass); }
+.hud-mic   { width: 16px; height: 16px; color: var(--text-1); }
+
+.urgency-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--color-safe); box-shadow: 0 0 8px var(--color-safe);
+    transition: background 0.3s, box-shadow 0.3s;
+}
+.urgency-dot.warn   { background: var(--color-warn);   box-shadow: 0 0 10px var(--color-warn); }
+.urgency-dot.hazard { background: var(--color-hazard); box-shadow: 0 0 14px var(--color-hazard); animation: pulse-dot 0.6s infinite; }
+
+/* =========================================
+   LIVE SUBTITLES HUD
+   ========================================= */
+.subtitles-hud {
+    position: absolute; z-index: 55;
+    bottom: 60px;
+    left: 50%; transform: translateX(-50%);
+    width: calc(100% - 32px); max-width: 600px;
+    padding: 14px 22px;
+    border-radius: var(--radius-md);
+    background: var(--bg-glass-dense);
+    border: 1px solid rgba(56, 189, 248, 0.15);
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.06), 0 8px 32px rgba(0,0,0,0.5);
+    text-align: center;
+    transition: opacity 0.3s;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sub-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+.sub-badge.badge-t1 {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #ef4444;
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.2);
+}
+
+.sub-badge.badge-t2 {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: #f59e0b;
+}
+
+.sub-badge.badge-t3 {
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    color: #10b981;
+}
+
+.subtitles-hud .spoken {
+    color: var(--color-sub-spoken);
+    font-weight: 600;
+}
+
+//* ---- Bottom Drawer ---- */
+#controls-drawer {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  max-height: 60px; /* Minimized by default */
+  overflow: hidden;
+  transition: max-height 0.3s ease;
+  backdrop-filter: blur(16px);
+  background: rgba(15, 20, 28, 0.85);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 10px;
+  z-index: 50;
+  cursor: pointer;
+}
+#controls-drawer.expanded {
+  max-height: 50vh;
+  overflow-y: auto;
+  cursor: default;
+}
+
+.drawer-handle {
+    display: flex; justify-content: center; padding: 6px 0 14px; cursor: pointer;
+}
+.drawer-handle span {
+    width: 42px; height: 4px; border-radius: 4px; background: var(--text-3);
+    transition: background 0.2s;
+}
+.drawer-handle:hover span { background: var(--text-1); }
+
+.drawer-title { font-size: 18px; font-weight: 700; margin-bottom: 22px; letter-spacing: -0.3px; }
+
+.drawer-body { padding-bottom: 20px; }
+
+.ctrl-label { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 8px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.ctrl-label .optional { font-size: 11px; font-weight: 400; color: var(--text-3); text-transform: none; letter-spacing: 0; }
+
+.ctrl-input {
+    width: 100%;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    color: var(--text-1);
+    font-size: 15px;
+    margin-bottom: 20px;
+    transition: border 0.2s, background 0.2s;
+}
+.ctrl-input:focus { outline: none; border-color: var(--color-safe); background: rgba(255,255,255,0.08); }
+.ctrl-input::placeholder { color: var(--text-3); }
+
+/* Range Slider Customization */
+.slider-row { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.slider {
+    flex-grow: 1; -webkit-appearance: none; appearance: none;
+    height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; outline: none;
+}
+.slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--text-1); cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+.slider-tag {
+    background: rgba(255,255,255,0.1); color: var(--text-1);
+    font-size: 14px; font-weight: 600; padding: 4px 10px;
+    border-radius: var(--radius-sm); min-width: 32px; text-align: center;
+}
+
+/* Test Buttons Row */
+.test-row { display: flex; gap: 12px; margin-top: 8px; }
+.btn-test {
+    flex: 1; padding: 12px; border: none; border-radius: var(--radius-md);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    background: rgba(255,255,255,0.1); color: var(--text-1);
+    transition: background 0.2s, transform 0.1s;
+}
+.btn-test:active { transform: scale(0.96); }
+.btn-test--red { background: rgba(239, 68, 68, 0.15); color: var(--color-hazard); border: 1px solid rgba(239, 68, 68, 0.3); }
+.btn-test--red:hover { background: rgba(239, 68, 68, 0.25); }
+.btn-test--yellow { background: rgba(245, 158, 11, 0.15); color: var(--color-caution); border: 1px solid rgba(245, 158, 11, 0.3); }
+.btn-test--yellow:hover { background: rgba(245, 158, 11, 0.25); }
+
+/* Radar scanning animations */
+@keyframes radar-pulse {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.7); }
+    70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(0, 240, 255, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 240, 255, 0); }
+}
+
+.target-radar {
+    position: absolute; z-index: 52;
+    top: max(env(safe-area-inset-top, 64px), 64px);
+    left: 50%; transform: translateX(-50%);
+    padding: 8px 18px;
+    border-radius: 100px;
+    font-size: 13px; font-weight: 700;
+    text-align: center; letter-spacing: 0.5px;
+    white-space: nowrap;
+    transition: background 0.3s, color 0.3s, box-shadow 0.3s;
+}
+
+.radar-active {
+    background: rgba(0, 240, 255, 0.15);
+    color: #00f0ff;
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
+    animation: radar-pulse 2s infinite;
+}
+
+.radar-locked {
+    background: rgba(0, 255, 136, 0.15);
+    color: var(--color-safe);
+    border: 1px solid rgba(0, 255, 136, 0.4);
+    box-shadow: 0 0 15px rgba(0, 255, 136, 0.4);
+}
+
+/* =========================================
+   FLOATING ACTION BUTTON
+   ========================================= */
+/* Floating Mic Button */
+.fab-mic {
+  position: absolute;
+  bottom: 80px;
+  right: 20px;
+  padding: 15px 20px;
+  border-radius: 30px;
+  background: #38bdf8;
+  color: #090d16;
+  font-weight: bold;
+  border: none;
+  box-shadow: 0 4px 15px rgba(56, 189, 248, 0.4);
+  z-index: 100;
+}
+
+/* =========================================
+   NAVIGATION MODE BUTTON (in HUD pill)
+   ========================================= */
+.hud-nav-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 100px;
+    padding: 4px 10px;
+    cursor: pointer;
+    color: var(--text-2);
+    font-size: 14px;
+    font-family: var(--font);
+    transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+    white-space: nowrap;
+}
+.hud-nav-btn:active { transform: scale(0.94); }
+
+.hud-nav-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+/* Active state — glowing green */
+.hud-nav-btn.nav-active {
+    background: rgba(0, 255, 136, 0.15);
+    border-color: rgba(0, 255, 136, 0.45);
+    color: var(--color-safe);
+    box-shadow: 0 0 12px rgba(0, 255, 136, 0.35);
+    animation: pulse-dot 1.8s infinite;
+}
+
+/* =========================================
+   PATH STATUS STRIP (Navigation Mode)
+   ========================================= */
+@keyframes path-pulse-red {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+    50%       { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+}
+
+.path-status-strip {
+    position: absolute;
+    z-index: 54;
+    /* Positioned just above the subtitle strip */
+    bottom: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 22px;
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: background 0.3s, border-color 0.3s, color 0.3s, box-shadow 0.3s;
+    border: 1px solid transparent;
+}
+
+/* Clear — green */
+.path-status-strip.path-clear {
+    background: rgba(0, 255, 136, 0.12);
+    border-color: rgba(0, 255, 136, 0.35);
+    color: #00ff88;
+    box-shadow: 0 0 14px rgba(0, 255, 136, 0.2);
+}
+
+/* Caution — amber */
+.path-status-strip.path-caution {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #f59e0b;
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.2);
+}
+
+/* Blocked — red pulsing */
+.path-status-strip.path-blocked {
+    background: rgba(239, 68, 68, 0.15);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #ef4444;
+    animation: path-pulse-red 1s infinite;
+}
