@@ -9,14 +9,14 @@
  *     │  startTargetNavigation(target)
  *     ▼
  *   SEARCHING  → "Searching for [target]. Pan camera slowly."
- *     │  target detected in frame
+ *     │  target detected in frame -> locks onto closest specific instance ID
  *     ▼
- *   NAVIGATING → Continuous guidance every ~2s:
- *     │            - Direction: "ahead" / "slightly left" / "slightly right" / "turn left"
+ *   NAVIGATING → Continuous guidance every ~2s (strict routing):
+ *     │            - Direction: "Turn slightly right." / "Walk straight ahead."
  *     │            - Distance: "3.2 meters to [target]"
- *     │            - Obstacle dodge: "Move right — obstacle on left"
+ *     │            - Obstacle dodge: "Obstacle in path, step left to route around."
  *     │            - Progress: "Getting closer…" / "Almost there!"
- *     │  target lost for >3s
+ *     │  target ID lost for >3s
  *     │    → SEARCHING  (with "Lost sight of [target], keep looking")
  *     │  distance < 0.8m
  *     ▼
@@ -24,20 +24,6 @@
  *     │  auto-reset after 4s
  *     ▼
  *   IDLE
- *
- * ═══════════════════════════════════════════════════════════════════
- *  OBSTACLE AVOIDANCE (runs simultaneously during NAVIGATING)
- * ═══════════════════════════════════════════════════════════════════
- *
- *  Every frame, obstacles between the user and the target are detected.
- *  If an obstacle is within PATH_BLOCK_DIST and in the center corridor:
- *    → "Move right" / "Move left" / "Stop, path blocked"
- *
- * ═══════════════════════════════════════════════════════════════════
- *  WALKING-ONLY MODE (no specific target)
- * ═══════════════════════════════════════════════════════════════════
- *
- *  startNavMode() / stopNavMode() for obstacle-only guidance.
  */
 
 export class NavigationEngine {
@@ -54,9 +40,10 @@ export class NavigationEngine {
         this.speech = speechSynth;
 
         // ── State ──
-        this.state        = NavigationEngine.STATE.IDLE;
-        this.target       = null;   // target class name (lowercase)
+        this.state          = NavigationEngine.STATE.IDLE;
+        this.target         = null;   // target class name (lowercase)
         this.targetFriendly = null; // display name (original case)
+        this.lockedTrackId  = null; // The specific instance we are tracking (ignores clones)
 
         // ── Navigation tracking ──
         this.startDistance   = null; // distance when navigation began (for % progress)
@@ -101,6 +88,7 @@ export class NavigationEngine {
         this.target         = targetName.toLowerCase().trim();
         this.targetFriendly = this._friendlyLabel(this.target);
         this.state          = NavigationEngine.STATE.SEARCHING;
+        this.lockedTrackId  = null; // reset lock
         this.startDistance  = null;
         this.lastDistance   = null;
         this.lastSeenTime   = 0;
@@ -127,6 +115,7 @@ export class NavigationEngine {
         this.state  = NavigationEngine.STATE.IDLE;
         this.target = null;
         this.targetFriendly = null;
+        this.lockedTrackId = null;
         if (wasNavigating) this.speech.speakT2('Navigation cancelled.');
         this._emitNavStatus({ state: 'idle', target: null, direction: null, distance: null, progress: 0 });
     }
@@ -183,21 +172,29 @@ export class NavigationEngine {
     _runTargetNavigation(detections, frameWidth) {
         const now = Date.now();
 
-        // Find matching detections for our target
-        const matches = detections.filter(d => this._matchesTarget(d));
-
         // ── SEARCHING state ──
         if (this.state === NavigationEngine.STATE.SEARCHING) {
+            const matches = detections.filter(d => this._matchesTarget(d));
+            
             if (matches.length > 0) {
-                // Target found! Transition to NAVIGATING
-                const best = this._closestDetection(matches);
+                // Target found! Lock onto the instance closest to the center of the camera.
+                // This prevents confusion if multiple people/chairs are in the frame.
+                matches.sort((a, b) => {
+                    const cxA = a.bbox[0] + a.bbox[2] / 2;
+                    const cxB = b.bbox[0] + b.bbox[2] / 2;
+                    return Math.abs(cxA - frameWidth / 2) - Math.abs(cxB - frameWidth / 2);
+                });
+                
+                const best = matches[0];
+                this.lockedTrackId = best.trackId; // LOCK acquired
+                
                 this.startDistance = best.distance;
                 this.lastDistance  = best.distance;
                 this.lastSeenTime  = now;
                 this.state         = NavigationEngine.STATE.NAVIGATING;
 
                 const dir = this._directionPhrase(best, frameWidth);
-                this.speech.speakT1(`${this.targetFriendly} found! ${best.distance.toFixed(1)} meters ${dir}. Walk forward.`);
+                this.speech.speakT1(`${this.targetFriendly} found! ${best.distance.toFixed(1)} meters ${dir}.`);
                 this.lastSpeakTime = now;
                 this._emitNavStatus({
                     state: 'navigating', target: this.targetFriendly,
@@ -209,29 +206,42 @@ export class NavigationEngine {
 
         // ── NAVIGATING state ──
         if (this.state === NavigationEngine.STATE.NAVIGATING) {
-            if (matches.length > 0) {
-                const best = this._closestDetection(matches);
+            // Find our strictly locked target
+            let active = detections.find(d => d.trackId === this.lockedTrackId);
+            
+            // Fallback: If SpatialReasoning dropped the ID (lost frame), find the closest matching class
+            // to recover the lock immediately without bouncing back to SEARCHING.
+            if (!active) {
+                const matches = detections.filter(d => this._matchesTarget(d));
+                if (matches.length > 0) {
+                    active = this._closestDetection(matches);
+                    this.lockedTrackId = active.trackId; // Re-lock
+                }
+            }
+
+            if (active) {
                 this.lastSeenTime = now;
 
                 // ── ARRIVED? ──
-                if (best.distance <= this.ARRIVED_DIST) {
+                if (active.distance <= this.ARRIVED_DIST) {
                     this._triggerArrived();
                     return;
                 }
 
-                // ── Obstacle avoidance (between user and target) ──
-                this._checkObstaclesDuringNav(detections, best, frameWidth, now);
+                // ── Obstacle avoidance (strictly blocking the path to target) ──
+                this._checkObstaclesDuringNav(detections, active, frameWidth, now);
 
                 // ── Navigation instruction (throttled) ──
                 if (now - this.lastSpeakTime >= this.NAV_SPEAK_COOLDOWN) {
-                    this._speakNavigationStep(best, frameWidth, now);
+                    this._speakNavigationStep(active, frameWidth, now);
                 }
 
             } else {
-                // Target not visible
+                // Target completely gone
                 if (now - this.lastSeenTime > this.LOST_TIMEOUT) {
                     // Target lost — go back to SEARCHING
                     this.state = NavigationEngine.STATE.SEARCHING;
+                    this.lockedTrackId = null;
                     this.searchStart = now;
                     this.speech.speakT1(`Lost sight of ${this.targetFriendly}. Pan camera to find it again.`);
                     this.lastSpeakTime = now;
@@ -244,31 +254,30 @@ export class NavigationEngine {
         }
     }
 
-    /** @private Speak a single navigation step instruction. */
-    _speakNavigationStep(best, frameWidth, now) {
-        const dist    = best.distance;
-        const dir     = this._directionPhrase(best, frameWidth);
-        const lateral = best.lateral || 'ahead';
+    /** @private Speak a Google Maps-style navigation instruction. */
+    _speakNavigationStep(target, frameWidth, now) {
+        const dist = target.distance;
+        const [x, , w] = target.bbox;
+        const cx = x + w / 2;
+        const norm = cx / frameWidth;
+        const dir = this._directionPhrase(target, frameWidth);
 
         let instruction;
 
         // Progress-based announcements
         const progress = this._progress();
-        if (progress >= 0.85 && this.lastDistance - dist > 0.1) {
-            instruction = `Almost there! ${this.targetFriendly} is ${dist.toFixed(1)} meters ${dir}.`;
-        } else if (progress >= 0.5 && this.lastDistance - dist > 0.2) {
-            instruction = `Getting closer. ${dist.toFixed(1)} meters to ${this.targetFriendly}, keep going ${dir}.`;
-        } else if (lateral === 'ahead') {
-            // Target is straight ahead
-            instruction = `${this.targetFriendly} ahead, ${dist.toFixed(1)} meters. Walk forward.`;
-        } else if (lateral === 'left' || lateral === 'far-left') {
-            const turn = lateral === 'far-left' ? 'Turn left' : 'Slightly left';
-            instruction = `${turn} — ${this.targetFriendly} is ${dist.toFixed(1)} meters to your left.`;
-        } else if (lateral === 'right' || lateral === 'far-right') {
-            const turn = lateral === 'far-right' ? 'Turn right' : 'Slightly right';
-            instruction = `${turn} — ${this.targetFriendly} is ${dist.toFixed(1)} meters to your right.`;
+        
+        // Strict routing guidance
+        if (norm < 0.35) {
+            instruction = `Turn left to face ${this.targetFriendly}. ${dist.toFixed(1)} meters.`;
+        } else if (norm > 0.65) {
+            instruction = `Turn right to face ${this.targetFriendly}. ${dist.toFixed(1)} meters.`;
         } else {
-            instruction = `${this.targetFriendly}, ${dist.toFixed(1)} meters, ${dir}. Keep going.`;
+            instruction = `Walk straight ahead. ${dist.toFixed(1)} meters to ${this.targetFriendly}.`;
+        }
+
+        if (progress >= 0.85 && this.lastDistance - dist > 0.1) {
+            instruction = `Almost there! ${dist.toFixed(1)} meters ahead.`;
         }
 
         // Significant distance milestone (every 0.5m)
@@ -276,7 +285,8 @@ export class NavigationEngine {
             (Math.floor(this.lastDistance * 2) > Math.floor(dist * 2));
 
         if (milestoneReached || now - this.lastSpeakTime >= this.NAV_SPEAK_COOLDOWN) {
-            if (lateral === 'ahead' && !milestoneReached) {
+            // Give forward guidance on T2 (queued), turn guidance on T1 (barge-in)
+            if (norm >= 0.35 && norm <= 0.65 && !milestoneReached) {
                 this.speech.speakT2(instruction);
             } else {
                 this.speech.speakT1(instruction);
@@ -290,20 +300,32 @@ export class NavigationEngine {
         }
     }
 
-    /** @private Check for obstacles between user and target and issue dodge commands. */
+    /** @private Check for obstacles strictly blocking the path between user and target. */
     _checkObstaclesDuringNav(detections, target, frameWidth, now) {
         if (now - this.lastObstTime < this.OBST_SPEAK_COOLDOWN) return;
 
-        // Obstacles: anything that is NOT the target AND is in the center corridor AND closer than target
+        // Target position
+        const [tx, , tw] = target.bbox;
+        const tcx = tx + tw / 2;
+        const tNorm = tcx / frameWidth;
+
+        // Obstacles: anything that is NOT the target AND is closer than the target
         const obstacles = detections.filter(d => {
-            if (this._matchesTarget(d)) return false;
+            if (d.trackId === target.trackId) return false;
             if (d.distance === undefined) return false;
             if (d.distance >= (target.distance - 0.3)) return false; // behind or beside target
             if (d.distance > this.PATH_BLOCK_DIST) return false;
+            
             const [x, , w] = d.bbox;
             const cx = x + w / 2;
-            const norm = cx / frameWidth;
-            return norm >= 0.25 && norm <= 0.75; // center 50%
+            const oNorm = cx / frameWidth;
+            
+            // STRICT ROUTING: Obstacle must be physically blocking the corridor 
+            // between the user (camera center) and the target object.
+            const pathMin = Math.min(0.4, tNorm - 0.15);
+            const pathMax = Math.max(0.6, tNorm + 0.15);
+            
+            return oNorm >= pathMin && oNorm <= pathMax;
         });
 
         if (obstacles.length === 0) return;
@@ -315,13 +337,10 @@ export class NavigationEngine {
         const pos = cx / frameWidth;
 
         let dodge;
-        if (pos < 0.45) {
-            dodge = `Obstacle on your left — move slightly right to continue.`;
-        } else if (pos > 0.55) {
-            dodge = `Obstacle on your right — move slightly left to continue.`;
+        if (pos < 0.5) {
+            dodge = `Obstacle in path, step right to route around.`;
         } else {
-            // Dead center
-            dodge = `Obstacle directly ahead, ${blocker.distance.toFixed(1)} meters — slow down, move right.`;
+            dodge = `Obstacle in path, step left to route around.`;
         }
 
         this.speech.speakT1(dodge);
@@ -338,6 +357,7 @@ export class NavigationEngine {
             this.state  = NavigationEngine.STATE.IDLE;
             this.target = null;
             this.targetFriendly = null;
+            this.lockedTrackId = null;
             this.arrivedTimer = null;
             this._emitNavStatus({ state: 'idle', target: null, direction: null, distance: null, progress: 0 });
         }, 4000);

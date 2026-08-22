@@ -20,60 +20,20 @@ import * as cocoSsd from '@tensorflow-models/coco-ssd';
  * Low threshold  → catch small/hard-to-detect objects.
  */
 const CLASS_THRESHOLDS = {
-    person:       0.60,   // Very commonly hallucinated; require high confidence
-    'cell phone': 0.62,   // Confused with TV remotes, TV screens
-    tv:           0.55,   // Confused with laptop screens, mirrors
-    laptop:       0.55,
-    chair:        0.50,   // Confused with bench
-    bench:        0.45,
-    mouse:        0.35,   // Small object — lower threshold to catch it
-    keyboard:     0.38,
-    remote:       0.35,
-    book:         0.38,
-    scissors:     0.35,
-    toothbrush:   0.35,
-    default:      0.50,   // Standard threshold for all other classes
+    person:       0.65,   // Very commonly hallucinated; require high confidence
+    'cell phone': 0.70,   // Confused with TV remotes, TV screens
+    tv:           0.70,   // Strict threshold to prevent benches/laptops being guessed as TVs
+    laptop:       0.70,   // Strict threshold
+    chair:        0.55,
+    bench:        0.65,
+    mouse:        0.40,   // Small object — lower threshold to catch it
+    keyboard:     0.45,
+    remote:       0.40,
+    book:         0.45,
+    scissors:     0.40,
+    toothbrush:   0.40,
+    default:      0.55,   // Standard threshold for all other classes
 };
-
-/**
- * Class correction rules — fix known systematic misclassifications.
- * Each rule: { from, to, condition(pred) → boolean }
- *
- * Applied after detection, before passing to SpatialReasoning.
- */
-const CORRECTION_RULES = [
-    // Wide flat "chair" bbox is likely a bench (benches are wider than chairs)
-    {
-        from: 'chair',
-        to:   'bench',
-        condition: (pred) => {
-            const [, , w, h] = pred.bbox;
-            return w > h * 1.8; // aspect ratio > 1.8 → it's horizontal → bench
-        }
-    },
-    // Large-area "cell phone" at distance is likely a TV or laptop screen
-    {
-        from: 'cell phone',
-        to:   'tv',
-        condition: (pred) => {
-            const [, , w, h] = pred.bbox;
-            const area = w * h;
-            return area > 8000 && w > h; // large landscape rectangle = TV
-        }
-    },
-    // "laptop" with very large bbox and landscape aspect is likely a TV
-    {
-        from: 'laptop',
-        to:   'tv',
-        condition: (pred) => {
-            const [, , w, h] = pred.bbox;
-            const area = w * h;
-            return area > 15000 && w > h * 1.5;
-        }
-    },
-    // Very tall narrow "person" bbox near top of frame is likely a door/column (suppress)
-    // We don't remap this — just let confidence filter handle it
-];
 
 export class EdgeDetector {
     /**
@@ -93,13 +53,11 @@ export class EdgeDetector {
             await tf.ready();
 
             // Full mobilenet_v2: significantly better accuracy than lite version.
-            // Trade-off: ~3-4s longer initial load, but real-time performance is maintained.
             this.model = await cocoSsd.load({ base: 'mobilenet_v2' });
             this.isReady = true;
             console.log('Vision Engine: ONLINE (mobilenet_v2 full model)');
         } catch (error) {
             console.error('Vision Engine Failed:', error);
-            // Graceful fallback to lite model if full model fails (e.g., low-memory device)
             try {
                 console.warn('Falling back to lite_mobilenet_v2...');
                 this.model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
@@ -114,14 +72,13 @@ export class EdgeDetector {
     async load() { await this.initialize(); }
 
     /**
-     * Detect objects in a video frame with class correction.
+     * Detect objects in a video frame.
      * @param {HTMLVideoElement} videoElement
      * @returns {Promise<Array>}
      */
     async detect(videoElement) {
         if (!this.isReady || !this.model) return [];
 
-        // Sync canvas to video
         if (this.canvas && (this.canvas.width !== videoElement.videoWidth || this.canvas.height !== videoElement.videoHeight)) {
             this.canvas.width  = videoElement.videoWidth;
             this.canvas.height = videoElement.videoHeight;
@@ -130,17 +87,6 @@ export class EdgeDetector {
         const raw = await this.model.detect(videoElement);
 
         return raw
-            .map(p => {
-                let cls = p.class;
-                // Apply class correction rules
-                for (const rule of CORRECTION_RULES) {
-                    if (cls === rule.from && rule.condition(p)) {
-                        cls = rule.to;
-                        break;
-                    }
-                }
-                return { ...p, class: cls, className: cls };
-            })
             .filter(p => {
                 const threshold = CLASS_THRESHOLDS[p.class] ?? CLASS_THRESHOLDS.default;
                 return p.score >= threshold;

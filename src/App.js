@@ -249,7 +249,10 @@ export class App {
 
     _dispatchSpeech(preds, spoken) {
         // Suppress ambient speech alerts during active navigation (nav engine handles speech)
-        if (this.navEngine.navState === NavigationEngine.STATE.NAVIGATING) return;
+        if (this.navEngine.navState === NavigationEngine.STATE.NAVIGATING ||
+            this.navEngine.navState === NavigationEngine.STATE.SEARCHING) {
+            return;
+        }
 
         const now = performance.now();
         for (const p of preds) {
