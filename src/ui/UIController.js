@@ -242,6 +242,24 @@ export class UIController {
     updateFPS(fps) {
         this.$fps.textContent = Math.round(fps);
     }
+
+    /**
+     * Update mic button appearance when listening.
+     * @param {boolean} isListening
+     */
+    setMicListening(isListening) {
+        const btn = document.getElementById('voice-btn');
+        if (!btn) return;
+        if (isListening) {
+            btn.textContent  = '🔴 Listening…';
+            btn.style.background = 'rgba(239,68,68,0.85)';
+            btn.style.color      = '#fff';
+        } else {
+            btn.textContent  = '🎤 Find Target';
+            btn.style.background = '';
+            btn.style.color      = '';
+        }
+    }
 }
 
 export function syncCanvasDimensions(video, canvas) {

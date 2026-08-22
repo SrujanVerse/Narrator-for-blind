@@ -347,3 +347,67 @@
     color: #ef4444;
     animation: path-pulse-red 1s infinite;
 }
+
+/* =========================================
+   NAVIGATION TARGET STRIP (subtitle bar override)
+   ========================================= */
+.nav-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    font-size: 13px;
+    font-weight: 600;
+    flex-wrap: wrap;
+    justify-content: center;
+    letter-spacing: 0.3px;
+}
+
+.nav-icon { font-size: 18px; }
+
+.nav-label { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.nav-label strong { color: #00f0ff; }
+
+.nav-sep { color: var(--text-3); font-size: 12px; }
+
+.nav-dist {
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #00ff88;
+}
+
+.nav-dir {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f59e0b;
+}
+
+.nav-hint {
+    font-size: 11px;
+    color: var(--text-3);
+    font-style: italic;
+}
+
+.nav-progress {
+    font-size: 11px;
+    font-family: monospace;
+    color: var(--text-2);
+    letter-spacing: -0.5px;
+}
+
+/* Searching state — cyan pulse */
+.nav-strip--searching .nav-label strong {
+    color: #00f0ff;
+    animation: pulse-dot 1.4s infinite;
+}
+
+/* Arrived state — green celebration */
+.nav-strip--arrived .nav-label {
+    color: #00ff88;
+    font-size: 15px;
+    font-weight: 800;
+}
+.nav-strip--arrived .nav-label strong {
+    color: #00ff88;
+}

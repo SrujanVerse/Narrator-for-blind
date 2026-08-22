@@ -11,27 +11,45 @@ import { SpatialReasoning, TIER } from './core/SpatialReasoning.js';
 import { SpeechSynthesizer } from './core/SpeechSynthesizer.js';
 import { SceneNarrator }     from './modules/SceneNarrator.js';
 import { SubtitleManager }   from './modules/SubtitleManager.js';
-import { UIController, syncCanvasDimensions }       from './ui/UIController.js';
+import { UIController, syncCanvasDimensions } from './ui/UIController.js';
 import { VoiceCommand }      from './core/VoiceCommand.js';
 import { NavigationEngine }  from './core/NavigationEngine.js';
 
 export class App {
     constructor() {
-        this.ui       = new UIController();
-        this.speech   = new SpeechSynthesizer();
-        this.detector = new EdgeDetector('overlay');
-        this.subtitles = new SubtitleManager('subtitle-strip'); 
-        this.camera   = null;
-        this.urgency  = null;
-        this.narrator = null;
+        this.ui        = new UIController();
+        this.speech    = new SpeechSynthesizer();
+        this.detector  = new EdgeDetector('overlay');
+        this.subtitles = new SubtitleManager('subtitle-strip');
+        this.camera    = null;
+        this.urgency   = null;
+        this.narrator  = null;
         this.navEngine = new NavigationEngine(this.speech);
-        this.voice    = new VoiceCommand((target) => {
-            if (target) {
-                this.navEngine.setTarget(target);
-                this.ui.updateTargetRadar(target);
-            }
-        });
 
+        // Voice command: any spoken word becomes a navigation target
+        this.voice = new VoiceCommand(
+            // onTargetSet — called with resolved class name
+            (target) => {
+                if (target && target.trim().length > 0) {
+                    // Cancel any previous navigation before starting new one
+                    this.navEngine.cancelNavigation();
+                    this.navEngine.startTargetNavigation(target);
+                    this.ui.updateTargetRadar(target);
+                    this.ui.setNavMode(true);
+                }
+            },
+            // onListening — mic opened
+            () => {
+                this.ui.setMicListening(true);
+                this.speech.speakT2('Listening…');
+            },
+            // onDone — mic closed
+            () => {
+                this.ui.setMicListening(false);
+            }
+        );
+
+        this._isInspecting = false;
         this._bindEvents();
     }
 
@@ -39,43 +57,45 @@ export class App {
 
     /** @private */
     _bindEvents() {
-        // Launch button
         this.ui.onLaunch(() => this._launch());
 
-        // API key sync
         this.ui.onApiKeyChange((key) => {
             if (this.narrator) this.narrator.setKey(key);
         });
 
-        // Test buttons
         this.ui.onTestButtons(
             () => this.speech.speakT1('Warning. Person 1.2 meters directly ahead.'),
             () => this.speech.speakT2('Chair on your right, about 2.5 meters away.')
         );
 
-        // Voice Command Trigger (FAB)
+        // Mic FAB button
         const btnVoice = document.getElementById('voice-btn');
         if (btnVoice) {
             btnVoice.addEventListener('click', () => {
-                this.speech.synth.cancel(); // Stop current speech
-                const u = new SpeechSynthesisUtterance("Listening");
-                this.speech.synth.speak(u);
+                this.speech.synth.cancel();
                 this.voice.startListening();
             });
         }
 
-        // Voice Command Trigger (Find Object Button)
+        // Drawer mic button
         const btnFindObj = document.getElementById('btn-find-object');
         if (btnFindObj) {
             btnFindObj.addEventListener('click', () => {
-                this.speech.synth.cancel(); // Stop current speech
-                const u = new SpeechSynthesisUtterance("Listening");
-                this.speech.synth.speak(u);
+                this.speech.synth.cancel();
                 this.voice.startListening();
             });
         }
 
-        // Navigation Mode Toggle Button
+        // HUD voice cell (top bar)
+        const btnHudVoice = document.getElementById('btn-voice');
+        if (btnHudVoice) {
+            btnHudVoice.addEventListener('click', () => {
+                this.speech.synth.cancel();
+                this.voice.startListening();
+            });
+        }
+
+        // Navigation Mode Toggle
         this.ui.onNavToggle(() => {
             if (this.navEngine.isNavActive) {
                 this.navEngine.stopNavMode();
@@ -85,19 +105,28 @@ export class App {
                 this.ui.setNavMode(true);
             }
         });
+
+        // Cancel navigation button
+        const btnCancelNav = document.getElementById('btn-cancel-nav');
+        if (btnCancelNav) {
+            btnCancelNav.addEventListener('click', () => {
+                this.navEngine.cancelNavigation();
+                this.ui.updateTargetRadar(null);
+                this.ui.setNavMode(false);
+            });
+        }
     }
 
     /* ─────────── Stage 1 → Stage 2 ─────────── */
 
-    /** @private Launch sequence: camera → model → HUD → core loop. */
     async _launch() {
-        this.speech.unlockAudio(); // Updated method name
+        this.speech.unlockAudio();
         this.ui.showCalibrating();
 
         try {
             this.camera = new CameraManager('webcam');
             await this.camera.start();
-            
+
             // Populate Camera Dropdown
             const camSelect = document.getElementById('camera-select');
             if (camSelect) {
@@ -105,10 +134,9 @@ export class App {
                 devices.forEach(d => {
                     const opt = document.createElement('option');
                     opt.value = d.deviceId;
-                    opt.text = d.label || `Camera ${camSelect.length}`;
+                    opt.text  = d.label || `Camera ${camSelect.length}`;
                     camSelect.appendChild(opt);
                 });
-                
                 camSelect.addEventListener('change', async (e) => {
                     const devId = e.target.value || null;
                     await this.camera.startCamera(devId);
@@ -116,24 +144,19 @@ export class App {
             }
 
             const video = this.camera.video;
-
             this.urgency  = new SpatialReasoning(video.videoWidth, video.videoHeight);
             this.narrator = new SceneNarrator(this.speech, this.urgency);
             this.narrator.setKey(this.ui.getApiKey());
 
             await this.detector.load();
 
-            // Auto-sync canvas overlay aspect ratio
             this.camera.syncCanvasOnResize((w, h) => {
-                this.detector.canvas.width = w;
+                this.detector.canvas.width  = w;
                 this.detector.canvas.height = h;
                 if (this.urgency) this.urgency.resize(w, h);
             });
 
-            // Transition to active HUD
             this.ui.transitionToApp();
-
-            // Start scene narration & core loop
             this.narrator.start(video);
             this._runCoreLoop(video);
 
@@ -145,31 +168,26 @@ export class App {
 
     /* ─────────── Core Loop ─────────── */
 
-    /**
-     * @private Main loop: Master loop wiring Camera -> Detector -> Spatial -> Speech -> Subtitles -> HUD
-     * @param {HTMLVideoElement} video
-     */
     _runCoreLoop(video) {
         let inferring = false;
         let lastInfer = 0;
-        const THROTTLE = 1000 / 12;  // 12 FPS inference cap
+        const THROTTLE = 1000 / 12; // 12 FPS inference cap
         let preds = [];
-        const spoken = new Map();    // trackId → lastSpokenTime
+        const spoken = new Map();
         let fpsCnt = 0, fpsT = performance.now();
 
         const loop = (t) => {
             requestAnimationFrame(loop);
             if (video.readyState < 2) return;
 
-            // ── FPS Counter ──
+            // FPS counter
             fpsCnt++;
             if (t - fpsT >= 500) {
                 this.ui.updateFPS(fpsCnt / ((t - fpsT) / 1000));
-                fpsCnt = 0;
-                fpsT = t;
+                fpsCnt = 0; fpsT = t;
             }
 
-            // ── Inference (async, throttled to 12 FPS) ──
+            // Async inference (throttled to 12 FPS)
             if (!inferring && t - lastInfer > THROTTLE) {
                 inferring = true;
                 lastInfer = t;
@@ -178,15 +196,15 @@ export class App {
                     if (raw) {
                         preds = this.urgency.process(raw);
 
+                        // Close-up inspection trigger (object held < 0.4m)
                         let triggeredInspect = false;
                         for (const p of preds) {
-                            const [x, y, w, h] = p.bbox;
+                            const [x, , w] = p.bbox;
                             const cx = x + w / 2;
-                            const isExactCenter = cx > video.videoWidth * 0.40 && cx < video.videoWidth * 0.60;
-                            
-                            if (p.distance < 0.4 && isExactCenter && !this._isInspecting) {
+                            const isCenter = cx > video.videoWidth * 0.40 && cx < video.videoWidth * 0.60;
+                            if (p.distance < 0.4 && isCenter && !this._isInspecting) {
                                 this._isInspecting = true;
-                                triggeredInspect = true;
+                                triggeredInspect   = true;
                                 this.narrator.inspectItem(video).then(item => {
                                     this._isInspecting = false;
                                     if (item) {
@@ -202,8 +220,11 @@ export class App {
                         if (!triggeredInspect) {
                             this._dispatchSpeech(preds, spoken);
                         }
-                        
+
+                        // Navigation engine update
                         this.navEngine.update(preds, video.videoWidth);
+
+                        // HUD + subtitles update
                         this._updateHUD(preds);
                         this.subtitles.update(preds);
                     }
@@ -211,9 +232,9 @@ export class App {
                 }).catch(() => { inferring = false; });
             }
 
-            // ── 60 FPS render (LERP inside drawHUD) ──
+            // 60 FPS render
             syncCanvasDimensions(video, this.detector.canvas);
-            this.detector.drawHUD(preds, this.navEngine.activeTarget);
+            this.detector.drawHUD(preds, this.navEngine.activeTarget, this.navEngine.navState);
         };
 
         requestAnimationFrame(loop);
@@ -221,21 +242,15 @@ export class App {
 
     /* ─────────── HUD & Speech Helpers ─────────── */
 
-    /**
-     * @private Update urgency dot based on highest active tier.
-     * @param {Array} _preds – unused but kept for signature consistency.
-     */
     _updateHUD(_preds) {
         const best = this.urgency.highestTier();
         this.ui.updateUrgencyDot(best);
     }
 
-    /**
-     * @private Dispatch speech alerts based on urgency tiers.
-     * @param {Array} preds
-     * @param {Map} spoken – Track-level cooldown map.
-     */
     _dispatchSpeech(preds, spoken) {
+        // Suppress ambient speech alerts during active navigation (nav engine handles speech)
+        if (this.navEngine.navState === NavigationEngine.STATE.NAVIGATING) return;
+
         const now = performance.now();
         for (const p of preds) {
             if (p.trackId === undefined || p.className === 'motion') continue;
@@ -245,7 +260,7 @@ export class App {
             const text = SpeechSynthesizer.formatAlert(
                 p.className,
                 p.distance ?? 3.0,
-                p.lateral ?? 'ahead',
+                p.lateral   ?? 'ahead',
                 p.urgencyTier
             );
 
