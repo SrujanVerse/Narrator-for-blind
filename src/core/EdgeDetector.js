@@ -21,12 +21,12 @@ const CLASS_THRESHOLDS = {
     laptop:       0.45,
     chair:        0.40,
     bench:        0.45,
-    mouse:        0.35,
-    keyboard:     0.35,
-    remote:       0.35,
-    book:         0.40,
-    scissors:     0.35,
-    toothbrush:   0.35,
+    mouse:        0.65, // Increased significantly to prevent false positive (earpods)
+    keyboard:     0.55,
+    remote:       0.60, // Increased to prevent false positive
+    book:         0.50,
+    scissors:     0.50,
+    toothbrush:   0.50,
     default:      0.40,
 };
 
@@ -180,17 +180,26 @@ export class EdgeDetector {
             } else if (navState === 'idle') {
                 // 🌫️ BACKGROUND OBJECTS (ONLY DRAWN WHEN NOT NAVIGATING)
                 let color = 'rgba(255, 255, 255, 0.4)';
-                if (p.urgencyTier === 1) color = 'rgba(239, 68, 68, 0.8)';
-                else if (p.urgencyTier === 2) color = 'rgba(245, 158, 11, 0.7)';
+                let tierBadge = '';
+                
+                if (p.urgencyTier === 1) {
+                    color = 'rgba(239, 68, 68, 0.9)'; // Red
+                    tierBadge = ' [HAZARD]';
+                } else if (p.urgencyTier === 2) {
+                    color = 'rgba(245, 158, 11, 0.8)'; // Orange
+                    tierBadge = ' [CAUTION]';
+                }
+
+                const label = `${text}${tierBadge}`;
 
                 ctx.strokeStyle = color;
                 ctx.lineWidth = 2;
                 ctx.strokeRect(x, y, w, h);
 
                 ctx.fillStyle = color;
-                ctx.fillRect(x, y - 22, ctx.measureText(text).width + 12, 22);
+                ctx.fillRect(x, y - 22, ctx.measureText(label).width + 12, 22);
                 ctx.fillStyle = p.urgencyTier === 3 ? '#111' : '#fff';
-                ctx.fillText(text, x + 6, y - 6);
+                ctx.fillText(label, x + 6, y - 6);
             }
         }
     }

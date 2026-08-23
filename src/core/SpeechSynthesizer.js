@@ -22,7 +22,7 @@ export class SpeechSynthesizer {
         this.lastEnd  = 0;
         this.lastT1   = 0;
         this.queue2   = null;
-        this.T1_COOL    = 1800;
+        this.T1_COOL    = 3500; // Increased to 3.5s to prevent overlapping spam
         this.T3_SILENCE = 5000;
 
         // Deduplication: track recently spoken text to avoid repeating stationary hazards
