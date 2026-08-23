@@ -14,6 +14,7 @@ import { SubtitleManager }   from './modules/SubtitleManager.js';
 import { UIController, syncCanvasDimensions } from './ui/UIController.js';
 import { VoiceCommand }      from './core/VoiceCommand.js';
 import { NavigationEngine }  from './core/NavigationEngine.js';
+import { SpatialMemory }     from './core/SpatialMemory.js';
 
 export class App {
     constructor() {
@@ -24,7 +25,8 @@ export class App {
         this.camera    = null;
         this.urgency   = null;
         this.narrator  = null;
-        this.navEngine = new NavigationEngine(this.speech);
+        this.spatialMemory = new SpatialMemory();
+        this.navEngine = new NavigationEngine(this.speech, this.spatialMemory);
 
         // Voice command: any spoken word becomes a navigation target
         this.voice = new VoiceCommand(
@@ -120,6 +122,7 @@ export class App {
 
     async _launch() {
         this.speech.unlockAudio();
+        this.spatialMemory.requestPermission(); // Request orientation access
         this.ui.showCalibrating();
 
         try {
@@ -219,6 +222,9 @@ export class App {
                         if (!triggeredInspect) {
                             this._dispatchSpeech(preds, spoken);
                         }
+
+                        // Spatial Memory tracking
+                        this.spatialMemory.record(preds);
 
                         // Navigation engine update
                         this.navEngine.update(preds, video.videoWidth);

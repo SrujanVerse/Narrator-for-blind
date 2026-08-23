@@ -36,8 +36,9 @@ export class NavigationEngine {
         ARRIVED:     'arrived',
     };
 
-    constructor(speechSynth) {
+    constructor(speechSynth, spatialMemory = null) {
         this.speech = speechSynth;
+        this.spatialMemory = spatialMemory;
 
         // ── State ──
         this.state          = NavigationEngine.STATE.IDLE;
@@ -67,7 +68,7 @@ export class NavigationEngine {
         // ── Thresholds ──
         this.ARRIVED_DIST      = 0.9;   // m — close enough = arrived
         this.PATH_BLOCK_DIST   = 3.0;   // m — obstacle this close blocks the path
-        this.SEARCH_TIMEOUT    = 12000; // ms — give up searching and re-announce
+        this.SEARCH_TIMEOUT    = 15000; // ms — give up searching and re-announce
         this.LOST_TIMEOUT      = 3500;  // ms — target lost if not seen for this long
         this.NAV_SPEAK_COOLDOWN = 2200; // ms — min gap between navigation instructions
         this.OBST_SPEAK_COOLDOWN = 2500;// ms — min gap between obstacle instructions
@@ -98,13 +99,29 @@ export class NavigationEngine {
         this.searchStart    = Date.now();
         this.lastSpeakTime  = 0;
 
-        this.speech.speakT1(`Searching for ${this.targetFriendly}. Point camera forward and pan slowly.`);
+        // 1. Initial greeting
+        this.speech.speakT1(`Searching for ${this.targetFriendly}.`);
         this._emitNavStatus({ state: 'searching', target: this.targetFriendly, direction: null, distance: null, progress: 0 });
 
-        // After SEARCH_TIMEOUT with no result, re-encourage
+        // 2. Immediate Spatial Memory Check
+        setTimeout(() => {
+            if (this.state === NavigationEngine.STATE.SEARCHING && this.spatialMemory) {
+                const mem = this.spatialMemory.getMemory(this.target);
+                if (mem) {
+                    const dir = this.spatialMemory.getTurnInstruction(mem.heading);
+                    if (dir) {
+                        this.speech.speakT2(`I remember the ${this.targetFriendly} is ${dir}.`);
+                        return; // Memory handled it
+                    }
+                }
+                this.speech.speakT2(`Pan camera slowly to find it.`);
+            }
+        }, 2000);
+        
+        // 3. Fallback reminder
         setTimeout(() => {
             if (this.state === NavigationEngine.STATE.SEARCHING) {
-                this.speech.speakT2(`Still searching for ${this.targetFriendly}. Keep panning the camera.`);
+                this.speech.speakT2(`Still searching for ${this.targetFriendly}. Keep panning.`);
             }
         }, this.SEARCH_TIMEOUT);
     }
@@ -203,6 +220,21 @@ export class NavigationEngine {
                     state: 'navigating', target: this.targetFriendly,
                     direction: dir, distance: best.distance, progress: 0
                 });
+            } else {
+                // Not on screen. Check memory if it's been a while since we spoke.
+                if (now - this.lastSpeakTime >= this.NAV_SPEAK_COOLDOWN) {
+                    if (this.spatialMemory) {
+                        const mem = this.spatialMemory.getMemory(this.target);
+                        if (mem) {
+                            const dir = this.spatialMemory.getTurnInstruction(mem.heading);
+                            if (dir) {
+                                this.speech.speakT2(`The ${this.targetFriendly} is ${dir}.`);
+                                this.lastSpeakTime = now;
+                                return;
+                            }
+                        }
+                    }
+                }
             }
             return;
         }
@@ -246,8 +278,28 @@ export class NavigationEngine {
                     this.state = NavigationEngine.STATE.SEARCHING;
                     this.lockedTrackId = null;
                     this.searchStart = now;
-                    this.speech.speakT1(`Lost sight of ${this.targetFriendly}. Pan camera to find it again.`);
-                    this.lastSpeakTime = now;
+                    
+                    // Try to use memory immediately on loss
+                    if (this.spatialMemory) {
+                        const mem = this.spatialMemory.getMemory(this.target);
+                        if (mem) {
+                            const dir = this.spatialMemory.getTurnInstruction(mem.heading);
+                            if (dir) {
+                                this.speech.speakT1(`Lost sight of ${this.targetFriendly}. It is ${dir}.`);
+                                this.lastSpeakTime = now;
+                            } else {
+                                this.speech.speakT1(`Lost sight of ${this.targetFriendly}. Pan camera to find it again.`);
+                                this.lastSpeakTime = now;
+                            }
+                        } else {
+                            this.speech.speakT1(`Lost sight of ${this.targetFriendly}. Pan camera to find it again.`);
+                            this.lastSpeakTime = now;
+                        }
+                    } else {
+                        this.speech.speakT1(`Lost sight of ${this.targetFriendly}. Pan camera to find it again.`);
+                        this.lastSpeakTime = now;
+                    }
+                    
                     this._emitNavStatus({
                         state: 'searching', target: this.targetFriendly,
                         direction: null, distance: this.lastDistance, progress: this._progress()
