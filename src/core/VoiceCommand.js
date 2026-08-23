@@ -78,14 +78,18 @@ export class VoiceCommand {
         this.recognition.lang            = 'en-US';
         this.recognition.maxAlternatives = 3; // try up to 3 alternatives
 
+        this.recognition.onstart = () => {
+            this._isListening = true;
+            if (this.onListening) this.onListening();
+        };
+
         this.recognition.onresult = (event) => {
-            // Collect all alternatives and try to extract a target from each
-            let target = null;
-            for (let i = 0; i < event.results[0].length && !target; i++) {
-                const transcript = event.results[0][i].transcript.toLowerCase().trim();
-                console.log(`VoiceCommand heard (alt ${i}): "${transcript}"`);
-                target = this._extractTarget(transcript);
-            }
+            if (!event.results || !event.results[0] || !event.results[0][0]) return;
+            
+            const transcript = event.results[0][0].transcript.toLowerCase().trim();
+            console.log(`VoiceCommand heard: "${transcript}"`);
+            
+            const target = this._extractTarget(transcript);
 
             if (target) {
                 console.log(`VoiceCommand → target: "${target}"`);
@@ -93,14 +97,10 @@ export class VoiceCommand {
             } else {
                 console.warn('VoiceCommand: could not extract target from speech.');
             }
-            this._isListening = false;
-            if (this.onDone) this.onDone();
         };
 
         this.recognition.onerror = (event) => {
             console.warn('VoiceCommand error:', event.error);
-            this._isListening = false;
-            if (this.onDone) this.onDone();
         };
 
         this.recognition.onend = () => {
@@ -117,12 +117,9 @@ export class VoiceCommand {
         if (!this.recognition) return;
         if (this._isListening) {
             try { this.recognition.stop(); } catch (_) {}
-            this._isListening = false;
         }
         try {
             this.recognition.start();
-            this._isListening = true;
-            if (this.onListening) this.onListening();
         } catch (e) {
             console.warn('VoiceCommand: could not start recognition', e);
         }

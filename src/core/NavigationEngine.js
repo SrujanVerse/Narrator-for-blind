@@ -54,6 +54,9 @@ export class NavigationEngine {
         this.lastClearTime   = 0;    // timestamp of last "path clear" announcement
         this.searchStart     = 0;    // when SEARCHING state began
         this.arrivedTimer    = null; // setTimeout handle for ARRIVED→IDLE reset
+        
+        // ── Anti-Spam (Stationary Tracking) ──
+        this.warnedObstacles = new Map(); // trackId -> { count: number, distance: number }
 
         // ── Walking mode (obstacle-only, no target) ──
         this.navModeActive = false;
@@ -332,6 +335,14 @@ export class NavigationEngine {
 
         obstacles.sort((a, b) => a.distance - b.distance);
         const blocker = obstacles[0];
+        
+        // --- ANTI-SPAM LOGIC ---
+        // If we've already warned about this specific obstacle and we haven't moved significantly closer, don't repeat endlessly.
+        const warnInfo = this.warnedObstacles.get(blocker.trackId) || { count: 0, distance: 99 };
+        if (warnInfo.count >= 2 && Math.abs(warnInfo.distance - blocker.distance) < 0.4) {
+            return; // Already warned twice while stationary
+        }
+        
         const [x, , w] = blocker.bbox;
         const cx  = x + w / 2;
         const pos = cx / frameWidth;
@@ -345,6 +356,12 @@ export class NavigationEngine {
 
         this.speech.speakT1(dodge);
         this.lastObstTime = now;
+        
+        // Update warning tracker
+        this.warnedObstacles.set(blocker.trackId, {
+            count: warnInfo.count + 1,
+            distance: blocker.distance
+        });
     }
 
     /** @private Trigger the ARRIVED state and reset after delay. */
@@ -423,6 +440,14 @@ export class NavigationEngine {
 
         centerBlock.sort((a, b) => a.distance - b.distance);
         const closest = centerBlock[0];
+        
+        // --- ANTI-SPAM LOGIC ---
+        const warnInfo = this.warnedObstacles.get(closest.trackId) || { count: 0, distance: 99 };
+        if (warnInfo.count >= 2 && Math.abs(warnInfo.distance - closest.distance) < 0.4) {
+            this.lastBlockTime = now;
+            return; // Already warned twice while stationary
+        }
+        
         const name  = this._friendlyLabel(closest.className || closest.class || 'obstacle');
         const dist  = closest.distance.toFixed(1);
 
@@ -441,6 +466,10 @@ export class NavigationEngine {
         }
 
         this.lastBlockTime = now;
+        this.warnedObstacles.set(closest.trackId, {
+            count: warnInfo.count + 1,
+            distance: closest.distance
+        });
     }
 
     /* ══════════════════════════════════════════════════════════

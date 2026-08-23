@@ -41,7 +41,6 @@ export class App {
             // onListening — mic opened
             () => {
                 this.ui.setMicListening(true);
-                this.speech.speakT2('Listening…');
             },
             // onDone — mic closed
             () => {
