@@ -131,20 +131,25 @@ export class EdgeDetector {
     /**
      * Draw bounding boxes and AR HUD overlays on the canvas.
      */
-    drawHUD(predictions, activeTargetName = null, navState = 'idle') {
+    drawHUD(predictions, activeTargetName = null, navState = 'idle', lockedTrackId = null) {
         if (!this.ctx || !this.canvas) return;
         const ctx = this.ctx;
 
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-        // Subdued styling for non-targets
         ctx.lineWidth = 2;
         ctx.font = '14px "Inter", sans-serif';
 
         for (const p of predictions) {
             if (p.className === 'motion') continue; // Hidden
 
-            const isTarget = activeTargetName && p.className === activeTargetName;
+            // Strictly check for lockedTrackId if navigating, otherwise check class name if searching
+            let isTarget = false;
+            if (lockedTrackId) {
+                isTarget = (p.trackId === lockedTrackId);
+            } else if (activeTargetName) {
+                isTarget = (p.className === activeTargetName);
+            }
 
             const [x, y, w, h] = p.bbox;
             const text = `${p.className} ${(p.distance ?? 0).toFixed(1)}m`;
@@ -172,8 +177,8 @@ export class EdgeDetector {
                 ctx.fillStyle = '#090d16';
                 ctx.fillText(text, x + 8, y - 7);
 
-            } else {
-                // 🌫️ BACKGROUND OBJECTS
+            } else if (navState === 'idle') {
+                // 🌫️ BACKGROUND OBJECTS (ONLY DRAWN WHEN NOT NAVIGATING)
                 let color = 'rgba(255, 255, 255, 0.4)';
                 if (p.urgencyTier === 1) color = 'rgba(239, 68, 68, 0.8)';
                 else if (p.urgencyTier === 2) color = 'rgba(245, 158, 11, 0.7)';

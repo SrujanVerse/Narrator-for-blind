@@ -234,7 +234,12 @@ export class App {
 
             // 60 FPS render
             syncCanvasDimensions(video, this.detector.canvas);
-            this.detector.drawHUD(preds, this.navEngine.activeTarget, this.navEngine.navState);
+            this.detector.drawHUD(
+                preds, 
+                this.navEngine.activeTarget, 
+                this.navEngine.navState, 
+                this.navEngine.lockedTrackId
+            );
         };
 
         requestAnimationFrame(loop);
